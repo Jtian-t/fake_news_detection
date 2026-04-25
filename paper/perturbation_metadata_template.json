@@ -1,0 +1,40 @@
+{
+  "dataset": "Weibo21",
+  "split": "train|val|test",
+  "field_name_in_raw_file": "humiliation",
+  "released_field_name": "fact_perturbation",
+  "generator": {
+    "model_name": "TBD",
+    "model_version_or_checkpoint": "TBD",
+    "provider_or_runtime": "offline",
+    "generation_date": "YYYY-MM-DD",
+    "prompt_version": "fact_perturbation_v1",
+    "temperature": "TBD",
+    "top_p": "TBD",
+    "max_tokens": "TBD",
+    "seed": "TBD"
+  },
+  "generation_constraints": {
+    "labels_hidden_from_generator": true,
+    "test_statistics_hidden_from_generator": true,
+    "image_not_modified": true,
+    "same_protocol_for_train_val_test": true
+  },
+  "quality_control": {
+    "automatic_filters": [
+      "non_empty_output",
+      "language_matches_source",
+      "length_within_allowed_range"
+    ],
+    "manual_or_llm_audit_size": "TBD",
+    "rejection_or_regeneration_rules": "TBD"
+  },
+  "perturbation_type_statistics": {
+    "entity_change": "TBD",
+    "time_change": "TBD",
+    "location_change": "TBD",
+    "quantity_change": "TBD",
+    "causal_or_event_relation_change": "TBD",
+    "other": "TBD"
+  }
+}

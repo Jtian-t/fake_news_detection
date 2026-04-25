@@ -1,0 +1,93 @@
+﻿[
+    {
+        "Category":  "01_multimodal_fake_news_detection",
+        "File":  "2024_Fake_News_Detection_and_Manipulation_Reasoning_via_LVLMs.pdf",
+        "Status":  "downloaded",
+        "Size":  6118750,
+        "Url":  "https://arxiv.org/pdf/2407.02042.pdf"
+    },
+    {
+        "Category":  "01_multimodal_fake_news_detection",
+        "File":  "2024_In_Context_Multimodal_Fake_News_Detection_with_LVLMs.pdf",
+        "Status":  "failed",
+        "Size":  0,
+        "Url":  "https://arxiv.org/pdf/2407.12879.pdf"
+    },
+    {
+        "Category":  "01_multimodal_fake_news_detection",
+        "File":  "2024_FKA_Owl_Knowledge_Augmented_LVLMs_for_Multimodal_Fake_News_Detection.pdf",
+        "Status":  "downloaded",
+        "Size":  5577710,
+        "Url":  "https://arxiv.org/pdf/2403.01988.pdf"
+    },
+    {
+        "Category":  "01_multimodal_fake_news_detection",
+        "File":  "2024_MMIDR_Knowledge_Distillation_for_Multimodal_Misinformation.pdf",
+        "Status":  "downloaded",
+        "Size":  2131651,
+        "Url":  "https://arxiv.org/pdf/2403.14171.pdf"
+    },
+    {
+        "Category":  "02_llm_fake_news_detection",
+        "File":  "2024_Adapting_Fake_News_Detection_to_the_Era_of_LLMs.pdf",
+        "Status":  "downloaded",
+        "Size":  2226832,
+        "Url":  "https://aclanthology.org/2024.findings-naacl.95.pdf"
+    },
+    {
+        "Category":  "02_llm_fake_news_detection",
+        "File":  "2024_Re_Search_for_the_Truth_RAG_LLMs_are_Strong_Fake_News_Detectors.pdf",
+        "Status":  "downloaded",
+        "Size":  1199496,
+        "Url":  "https://arxiv.org/pdf/2403.09747.pdf"
+    },
+    {
+        "Category":  "02_llm_fake_news_detection",
+        "File":  "2024_Defense_Among_Competing_Wisdom_for_Explainable_Fake_News_Detection.pdf",
+        "Status":  "downloaded",
+        "Size":  814906,
+        "Url":  "https://arxiv.org/pdf/2405.03371.pdf"
+    },
+    {
+        "Category":  "02_llm_fake_news_detection",
+        "File":  "2025_TripleFact_Defending_Data_Contamination_in_LLM_Driven_Fake_News_Detection.pdf",
+        "Status":  "downloaded",
+        "Size":  527139,
+        "Url":  "https://aclanthology.org/2025.acl-long.431.pdf"
+    },
+    {
+        "Category":  "03_contrastive_learning_fake_news_detection",
+        "File":  "2024_Unsupervised_Fake_News_Detection_with_Structural_Contrastive_Learning.pdf",
+        "Status":  "downloaded",
+        "Size":  1848233,
+        "Url":  "https://cybersecurity.springeropen.com/counter/pdf/10.1186/s42400-024-00342-5.pdf"
+    },
+    {
+        "Category":  "03_contrastive_learning_fake_news_detection",
+        "File":  "2025_A_Self_Learning_Multimodal_Approach_for_Fake_News_Detection.pdf",
+        "Status":  "downloaded",
+        "Size":  1368075,
+        "Url":  "https://www.frontiersin.org/journals/artificial-intelligence/articles/10.3389/frai.2025.1665798/pdf"
+    },
+    {
+        "Category":  "03_contrastive_learning_fake_news_detection",
+        "File":  "2025_Fake_News_Detection_in_Short_Videos_with_Multi_Granularity_Contrastive_Learning.pdf",
+        "Status":  "failed",
+        "Size":  0,
+        "Url":  "https://www.mdpi.com/2076-3417/15/23/12621/pdf"
+    },
+    {
+        "Category":  "04_counterfactual_or_data_augmentation",
+        "File":  "2024_Adversarial_Style_Augmentation_via_LLM_for_Robust_Fake_News_Detection.pdf",
+        "Status":  "downloaded",
+        "Size":  850188,
+        "Url":  "https://arxiv.org/pdf/2406.11260.pdf"
+    },
+    {
+        "Category":  "04_counterfactual_or_data_augmentation",
+        "File":  "2024_Fake_News_in_Sheeps_Clothing_Robust_Detection_Against_LLM_Style_Attacks.pdf",
+        "Status":  "downloaded",
+        "Size":  1237771,
+        "Url":  "https://arxiv.org/pdf/2310.10830.pdf"
+    }
+]

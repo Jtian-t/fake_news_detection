@@ -1,0 +1,15 @@
+{
+  "round": 1,
+  "agent_id": "019dbe29-de46-7e01-9fe8-02521a2a5a5f",
+  "status": "completed",
+  "last_score": 4.0,
+  "last_verdict": "not ready",
+  "pending_experiments": [
+    "Weibo21 clean rerun",
+    "core ablations",
+    "perturbation-type controls",
+    "hard subset evaluation",
+    "perturbation quality audit"
+  ],
+  "timestamp": "2026-04-24T14:37:54.5615817+08:00"
+}

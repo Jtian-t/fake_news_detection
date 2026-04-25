@@ -1,0 +1,38 @@
+\section{Appendix}
+
+\subsection{Fact-Perturbation Prompt}
+\label{app:prompt}
+
+The current data construction process uses the following prompt template to generate fact-perturbed texts offline:
+
+\begin{quote}
+\small
+You are a professional content generation expert. Based on the provided news content, generate a version that remains related to the original topic but contains factual errors, logical contradictions, or false additions. Requirements: (1) output only the generated content, without explanation or reasoning; (2) use paragraph form as one coherent text block; (3) keep the topic relevant to the original text, but introduce clear errors in key facts, data, or logic; (4) keep the narrative style close to the source text.
+\end{quote}
+
+FactDiff treats this generated text as a fixed offline preprocessing field, including at inference time. The LLM is therefore not an online judge, but the detector does require a pre-generated perturbation for every evaluated instance. The released artifact should include split-level metadata specifying the generator name and version, decoding settings, prompt version, generation date, whether labels were hidden during generation, and any filtering rules used to reject low-quality perturbations. The current repository includes \texttt{perturbation\_metadata\_template.json} as the schema to be filled for each released split.
+
+\subsection{Implementation Notes from the Current Code Snapshot}
+
+The visible codebase exposes the following details:
+\begin{itemize}
+    \item \textbf{Backbones.} The text branch uses a Chinese pretrained encoder loaded through \texttt{BertModel.from\_pretrained(...)}; in the visible training snapshot this corresponds to \texttt{chinese\_roberta\_wwm\_base\_ext\_pytorch}. The image-text branch uses Chinese CLIP ViT-B/16.
+    \item \textbf{Frozen layers.} In the current \texttt{model\_4\_15\_Codex.py} snapshot, the text encoder is not frozen by default, while Chinese CLIP is fully frozen.
+    \item \textbf{Text branch.} The text branch uses only multi-kernel CNN pooling, a residual projection head, and LayerNorm+GELU refinement; it does not use attention pooling, mean pooling, or text-internal gating.
+    \item \textbf{Cross-modal branch.} Original and fact-perturbed texts share the same image representation and projection heads.
+    \item \textbf{Evidence construction.} The evidence vector uses only absolute difference and elementwise interaction between the two relation features.
+    \item \textbf{Losses.} Training uses binary cross-entropy plus a dual-branch proxy contrastive loss, where the perturbed branch is always assigned fake label 0.
+    \item \textbf{Evaluation protocol.} The cleaned training script computes AUC from prediction probabilities and selects checkpoints by validation F1; the test split is reserved for final reporting after model selection.
+\end{itemize}
+
+\subsection{Recommended Final Additions}
+
+Before submission, the following items should be completed:
+\begin{itemize}
+    \item Fill all dataset statistics and result tables with rerun numbers.
+    \item Confirm the exact Weibo and Weibo21 split definitions used in the final experiments.
+    \item Report perturbation quality statistics, including the fraction of samples whose generated text changes entities, times, locations, quantities, or causal claims.
+    \item Add perturbation-type controls such as paraphrase, style rewrite, random negative text, and fact perturbation.
+    \item Add a compact ethics and limitations paragraph if required by the target venue version.
+    \item Replace placeholder figures with actual architecture and case-study visualizations.
+\end{itemize}

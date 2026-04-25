@@ -1,0 +1,13 @@
+Title: Multi-modal Robustness Fake News Detection with Cross-Modal and Propagation Network Contrastive Learning
+Year: 2025
+Authors: Han Chen, Hairong Wang, Zhipeng Liu, Yuhua Li, Yifan Hu, Yujing Zhang, Kai Shu, Ruixuan Li, Philip S. Yu
+Venue: Knowledge-Based Systems
+DOI: 10.1016/j.knosys.2024.112800
+Source: https://www.sciencedirect.com/science/article/pii/S0950705124014345
+Status: Recorded as text because the publisher-hosted full PDF was not downloaded in this session.
+
+Method summary:
+MFCL integrates text, image, and propagation-network signals in a single multimodal fake news detector. It applies contrastive learning across modalities, introduces image-text matching augmentation to stabilize consistent text-image representations, and uses adaptive propagation augmentation to improve high-order structure learning under limited labels and mismatched modality pairs.
+
+Why it matters here:
+It is one of the clearest recent references connecting multimodal fake news detection, contrastive learning, and augmentation in a single framework.

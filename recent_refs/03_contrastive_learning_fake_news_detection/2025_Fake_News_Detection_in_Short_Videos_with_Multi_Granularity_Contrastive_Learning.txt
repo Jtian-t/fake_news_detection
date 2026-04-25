@@ -1,0 +1,10 @@
+Title: Fake News Detection in Short Videos by Integrating Semantic Credibility and Multi-Granularity Contrastive Learning
+Year: 2025
+Source: https://www.mdpi.com/2076-3417/15/23/12621
+Status: Direct PDF download failed in this session, so this note records the paper.
+
+Method summary:
+This paper targets short-video fake news detection. It combines a semantic credibility assessment pipeline with multi-granularity contrastive learning, using multiple levels of positive and negative relations to strengthen cross-modal alignment and improve robustness in video-centric misinformation scenarios.
+
+Why it matters here:
+It is useful as a recent contrastive-learning reference showing how contrastive objectives are being extended from text-image settings to richer multimodal fake news scenarios.

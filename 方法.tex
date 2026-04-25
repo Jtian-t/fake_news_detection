@@ -1,0 +1,162 @@
+\section{方法}
+
+\subsection{任务定义}
+
+给定一个多模态新闻样本 \((x, v, y)\)，其中 \(x\) 表示原始新闻文本，\(v\) 表示对应图像，\(y \in \{0,1\}\) 表示真实性标签（\(1\) 为真实，\(0\) 为虚假）。我们进一步为每条新闻离线构造一个事实扰动文本 \(\tilde{x}\)，该文本在主题、语体和叙述方式上与原文保持一致，但在实体、时间、地点、数量或因果逻辑等关键事实上进行有约束的改写。\(\tilde{x}\) 作为样本的固定辅助输入，在训练、验证和测试三个阶段均使用同一生成协议产生的扰动版本。
+
+传统方法仅学习原始图文对 \((x, v)\)，容易将图文相关性当作真实性的主要依据，但假新闻往往保留主题并篡改局部事实，使得表层相关性失真。为应对这一问题，本文提出的 \textbf{FactDiff} 同时建模原始图文关系 \((x, v)\) 与事实扰动图文关系 \((\tilde{x}, v)\)。其核心直觉是：多模态真实性的判定应基于\textbf{相对支持}——若图像对原始叙事具有真正的支持，则当关键事实被错误改写后，图文的一致性应当发生显著变化；反之，若图像与原文本就不具备真实对应，该变化可能缺失或呈随机性。通过比较这两种关系，模型能够捕获细粒度的事实偏移信号。
+
+\subsection{离线事实扰动构造}
+
+\textbf{设计目标}：构造与原文主题相近但关键事实错误的对照文本，模拟假新闻“保留主题、篡改事实”的伪装方式，为后续的差异比较提供基础。
+\textbf{解决的核心问题}：现有数据增广（如同义改写）不改变事实，无法生成有意义的对照；而随机噪声文本会完全偏离原主题，使得跨模态差异无法反映事实层面的变化。
+
+我们使用大语言模型，依据原始新闻文本生成一个“与原文主题相关、但包含事实错误、逻辑矛盾或误导性补充”的改写版本。生成时仅修改文本，不修改图像。对训练、验证和测试集采用完全一致的提示词、模型和采样参数，且不使用真实性标签或任何测试集标注，确保扰动文本在流程中独立于标签信息。该离线生成方式使扰动文本成为数据集的一个固定字段，避免了在线生成带来的计算开销和不确定性。
+
+\subsection{文本分支}
+
+\textbf{设计目标}：从原始新闻文本中提取对事实敏感的细粒度特征，作为独立于图文匹配的纯文本真实性信号。
+\textbf{解决的核心问题}：CLIP 的文本编码器偏向于全局语义对齐，对局部事实词（如具体数字、否定词、实体名称）的分辨能力有限；而假新闻常通过修改少量关键词来误导读者。因此需要一条专门捕获局部事实线索的路径。
+
+我们使用中文预训练 RoBERTa 模型（\texttt{chinese\_roberta\_wwm\_base\_ext\_pytorch}）对原始文本编码，得到最后一层隐藏状态 \(H \in \mathbb{R}^{L \times d_t}\)。随后采用多尺度卷积核（大小 \(k \in \{1,2,3,5,10\}\)）的 CNN 对 \(H\) 进行特征抽取，每个卷积核输出 64 个通道，经最大池化后拼接为 320 维特征：
+
+\[
+\mathbf{h}_{\text{cnn}}=
+\mathop{\mathrm{Concat}}\limits_{k\in\{1,2,3,5,10\}}
+\left(
+\mathrm{MaxPool}(\mathrm{Conv}_k(H))
+\right).
+\]
+
+不同卷积核尺寸可捕获不同粒度的局部模式（单词级、短语级、短句级），增强对事实词的敏感性。最后通过残差投影头 \(P_t\) 和细化操作 \(\phi\)（LayerNorm → GELU）映射到统一嵌入空间：
+
+\[
+\mathbf{t} = \phi\left(P_t(\mathbf{h}_{\text{cnn}})\right).
+\]
+
+该文本特征 \(\mathbf{t}\) 将与跨模态特征进行门控融合（见第3.5节），在视觉证据不足时作为核心判别依据。
+
+\subsection{原始与事实扰动跨模态分支}
+
+\textbf{设计目标}：分别建立“图像-原始文本”和“图像-扰动文本”的联合表示，使得两个分支的特征可直接比较。
+\textbf{解决的核心问题}：单独使用图文匹配分数难以揭示细粒度差异；通过在统一表示空间中对齐图像与两种文本变体，可以显式计算图像对两种叙事的不同支持程度。
+
+首先定义 \(\ell_2\) 归一化 \(\mathcal{N}(\mathbf{x}) = \mathbf{x} / \|\mathbf{x}\|_2\)。使用冻结的中文 CLIP 模型分别编码图像、原始文本和扰动文本，对输出执行 \(\ell_2\) 归一化后用可学习投影头映射到统一空间：
+
+\[
+\mathbf{i} = \phi\Big(P_i\big(\mathcal{N}(\text{CLIP}_{\text{img}}(v))\big)\Big),\quad
+\mathbf{s} = \phi\Big(P_s\big(\mathcal{N}(\text{CLIP}_{\text{text}}(x))\big)\Big),\quad
+\mathbf{s}' = \phi\Big(P_s\big(\mathcal{N}(\text{CLIP}_{\text{text}}(\tilde{x}))\big)\Big).
+\]
+
+为了刻画图文之间的细粒度交互，我们构造关系向量，同时包含原始特征、绝对差值和逐元素乘积：
+
+\[
+\mathbf{r} = \big[\mathbf{i};\; \mathbf{s};\; |\mathbf{i}-\mathbf{s}|;\; \mathbf{i}\odot\mathbf{s}\big],\qquad
+\mathbf{r}' = \big[\mathbf{i};\; \mathbf{s}';\; |\mathbf{i}-\mathbf{s}'|;\; \mathbf{i}\odot\mathbf{s}'\big].
+\]
+
+其中差分项编码了图文特征在每一维上的偏移，乘积项则捕获了高阶交互。随后通过共享参数的残差编码器 \(P_r\) 得到关系表示：
+
+\[
+\mathbf{z} = \phi\big(P_r(\mathbf{r})\big),\quad
+\mathbf{z}' = \phi\big(P_r(\mathbf{r}')\big).
+\]
+
+共享参数的设计保证了 \(\mathbf{z}\) 和 \(\mathbf{z}'\) 位于同一语义空间，使得后续的差异计算具有可比性。
+
+\subsection{差异证据建模与门控融合}
+
+\textbf{设计目标}：显式量化原始图文关系与扰动图文关系之间的变化，并将该变化作为真实性判别的强信号。
+\textbf{解决的核心问题}：直接使用 \(\mathbf{z}\) 和 \(\mathbf{z}'\) 进行分类会丢失两者之间的相对信息；而单靠差值或乘积都不足以全面刻画变化模式。通过联合编码差值和交互模式，模型能够学习到何种位移对应真实新闻、何种位移对应虚假新闻。
+
+首先构造差异证据向量，同时编码关系位移强度和交互模式：
+
+\[
+\mathbf{e} = \phi\!\left(P_e\!\left(\big[|\mathbf{z}-\mathbf{z}'|;\; \mathbf{z}\odot\mathbf{z}'\big]\right)\right).
+\]
+
+其中 \(|\mathbf{z}-\mathbf{z}'|\) 反映关系向量的逐维变化幅度，\(\mathbf{z}\odot\mathbf{z}'\) 保留了变化中的协同激活信息。两者拼接后经投影和细化，得到压缩的差异证据 \(\mathbf{e}\)。
+
+其次，为了使模型能够根据跨模态信号的可靠性自适应调整特征来源，我们设计门控机制融合纯文本特征 \(\mathbf{t}\) 和原始图文关系 \(\mathbf{z}\)：
+
+\[
+\mathbf{g}_f = \sigma\Big(P_f\big([\mathbf{t}; \mathbf{z}; \mathbf{e}]\big)\Big),\quad
+\mathbf{u} = \mathbf{g}_f \odot \mathbf{t} + (1-\mathbf{g}_f)\odot \mathbf{z}.
+\]
+
+门控向量 \(\mathbf{g}_f\) 学习平衡文本特征与图文关系的贡献。当图像与文本高度相关且差异证据显著时，模型可侧重图文关系；当图文匹配不可靠时（如图像为示意图或噪声），模型可转向依赖纯文本特征。最终的分类表示将门控融合结果 \(\mathbf{u}\)、扰动关系 \(\mathbf{z}'\) 和差异证据 \(\mathbf{e}\) 拼接后经 Dropout：
+
+\[
+\mathbf{h} = \mathrm{Dropout}\big([\mathbf{u}; \mathbf{z}'; \mathbf{e}]\big),\quad
+\hat{y} = f_{\text{cls}}(\mathbf{h}).
+\]
+
+该设计综合了原始文本、原始图文关系、扰动图文关系以及两者之间的差异，为分类器提供了多维互补信号。
+
+\subsection{双分支代理对比损失}
+
+\textbf{设计目标}：通过对比学习约束原始分支和扰动分支的表示结构，增强模型对事实变化的敏感性，同时维持两个代理向量的区分性。
+\textbf{解决的核心问题}：仅靠分类损失无法显式拉开 \(\mathbf{z}\) 和 \(\mathbf{z}'\) 的距离；若两者过于相似，差异证据 \(\mathbf{e}\) 将失去意义。代理对比损失提供了额外的结构化监督。
+
+设两个可学习代理向量 \(\mathbf{p}_0\)（假新闻代理）和 \(\mathbf{p}_1\)（真新闻代理），\(\tau\) 为温度，\(\mathrm{sim}(\cdot,\cdot)\) 为余弦相似度。首先对所有特征和代理执行 \(\ell_2\) 归一化。然后将 batch 内的原始分支特征与扰动分支特征拼接，并赋予标签 \([y; 0]\)，即扰动分支统一被视为“假事实模式”。拼接后的特征和标签记为 \(\mathcal{F}\) 和 \(\mathcal{Y}\)，代理分类损失为：
+
+\[
+\mathcal{L}_{\text{proxy}} =
+\operatorname{CE}\!\left(
+\frac{\mathrm{sim}(\mathcal{F},[\mathbf{p}_0;\mathbf{p}_1])}{\tau},\;
+\mathcal{Y}
+\right).
+\]
+
+该损失迫使原始分支特征根据真实标签靠近对应代理，同时迫使扰动分支特征整体靠近假代理，从而在语义层面区分两种关系。
+
+其次，为了在真实样本上强制原始关系与扰动关系产生足够差异，定义成对约束损失（仅作用于真实样本 \(y=1\)）：
+
+\[
+\mathcal{L}_{\text{pair}} =
+\frac{1}{|\mathcal{B}_{\text{real}}|}
+\sum_{n \in \mathcal{B}_{\text{real}}}
+\max\!\left(
+0,\;
+\mathrm{sim}(\mathbf{z}_n,\mathbf{z}'_n)
+-
+\min\!\big(
+\mathrm{sim}(\mathbf{z}_n,\mathbf{p}_1),\,
+\mathrm{sim}(\mathbf{z}'_n,\mathbf{p}_0)
+\big)
++
+m
+\right).
+\]
+
+该损失鼓励 \(\mathbf{z}\) 和 \(\mathbf{z}'\) 的相似度低于它们各自与对立代理的相似度，即对于真实新闻，原始关系应接近真代理、扰动关系接近假代理，且两者不能太相似。间隔 \(m=0.15\) 控制松弛程度。
+
+最后，防止两个代理向量坍缩到一起，引入代理分离损失：
+
+\[
+\mathcal{L}_{\text{sep}}=\max\!\left(0,\;\mathrm{sim}(\mathbf{p}_0,\mathbf{p}_1)-\delta\right),\quad \delta=0.1.
+\]
+
+总的代理对比损失为：
+
+\[
+\mathcal{L}_{\text{pcl}}=
+\mathcal{L}_{\text{proxy}}+\alpha\mathcal{L}_{\text{pair}}+\beta\mathcal{L}_{\text{sep}},\quad \alpha=0.5,\ \beta=0.05.
+\]
+
+\subsection{总体训练目标}
+
+分类损失采用二元交叉熵损失：
+
+\[
+\mathcal{L}_{\text{cls}} = \operatorname{BCEWithLogits}(\hat{y}, y).
+\]
+
+最终总损失为：
+
+\[
+\mathcal{L}=\mathcal{L}_{\text{cls}}+\mathcal{L}_{\text{pcl}}.
+\]
+
+该联合训练目标使模型在拟合真实性标签的同时，通过代理对比学习显式刻画原始与扰动分支的结构差异，从而增强对事实级篡改的判别能力。

@@ -1,0 +1,139 @@
+\section{Method}
+
+Figure~\ref{fig:framework} summarizes the FactDiff pipeline used in the current draft.
+
+\begin{figure*}[t]
+    \centering
+    \resizebox{\textwidth}{!}{\input{figures/factdiff_architecture}}
+    \caption{Overview of FactDiff. The model uses a trainable text encoder with multi-kernel CNN pooling, two frozen Chinese CLIP relation branches under the same image, explicit difference evidence, compact gated difference fusion, and proxy contrastive learning.}
+    \label{fig:framework}
+\end{figure*}
+
+\subsection{Problem Setup}
+
+Given a multimodal news sample $(x, v, y)$, where $x$ is the original text, $v$ is the image, and $y \in \{0,1\}$ indicates fake or real news, we additionally construct a fact-perturbed text $\tilde{x}$ offline with a large language model. The perturbation is designed to preserve the topic, discourse style, and overall fluency of $x$ while modifying critical factual attributes such as entities, times, locations, numbers, or causal details.
+
+The detector is then trained from both the original relation $(x, v)$ and the perturbed relation $(\tilde{x}, v)$. The key intuition is that authenticity is better captured by \emph{relative support} than by raw compatibility alone: if an image supports the observed news narrative in a discriminative way, rewriting the key facts should induce a measurable shift in the corresponding multimodal relation.
+
+\subsection{Offline Fact-Perturbation Construction}
+
+In our pipeline, fact-perturbed texts are created offline before training and stored alongside the original dataset. The prompt asks an LLM to generate a news text that remains topically relevant and stylistically similar to the source article but contains factual errors, logical contradictions, or misleading additions. Importantly, only the text is rewritten; the image remains unchanged. Appendix~\ref{app:prompt} gives the prompt template used in this draft.
+
+This design differs from ordinary paraphrasing or synonym-based augmentation. The purpose is not to increase lexical diversity, but to create a \emph{difficult factual contrast} that mimics how fake news often preserves surface semantics while shifting key claims.
+
+\subsection{Text Branch}
+
+FactDiff first encodes the original text with a Chinese pretrained text encoder loaded through \texttt{BertModel.from\_pretrained(...)}. In the present training setup, this corresponds to the \texttt{chinese\_roberta\_wwm\_base\_ext\_pytorch} checkpoint. Let $H \in \R^{L \times d_t}$ be the last-layer hidden states for the original text. The model then applies a single multi-kernel CNN text extractor:
+\begin{align}
+\hb_{\text{cnn}} &=
+\operatorname{Concat}_{k \in \{1,2,3,5,10\}}
+\left(
+\operatorname{MaxPool}(\operatorname{Conv}_k(H))
+\right).
+\end{align}
+Each convolution kernel outputs 64 channels, so the concatenated feature is 320-dimensional. A residual projection head then maps it into the shared embedding space:
+\begin{align}
+\tb &= \phi\!\left(P_t(\hb_{\text{cnn}})\right),
+\end{align}
+where $P_t(\cdot)$ is a residual projection head and $\phi(\cdot)$ denotes layer normalization followed by GELU. This design keeps the text branch lightweight while preserving localized factual cues that may later interact with the image-text relation features.
+
+\subsection{Original and Fact-Perturbed Cross-Modal Branches}
+
+We next encode the image, original text, and fact-perturbed text with Chinese CLIP~\citep{radford2021clip, yang2022chineseclip}, while keeping the CLIP backbone frozen in the current code. CLIP outputs are first $L_2$-normalized and then projected into the shared embedding space:
+\begin{align}
+\mathbf{i} &= \phi(P_i(\operatorname{Norm}(\text{CLIP}_{\text{img}}(v)))), \\
+\mathbf{s} &= \phi(P_s(\operatorname{Norm}(\text{CLIP}_{\text{text}}(x)))), \\
+\mathbf{s}' &= \phi(P_s(\operatorname{Norm}(\text{CLIP}_{\text{text}}(\tilde{x})))).
+\end{align}
+
+For each image-text pair, we build a relation representation from the concatenation of the two features, their absolute difference, and their elementwise product:
+\begin{align}
+\mathbf{r} &= [\mathbf{i}; \mathbf{s}; |\mathbf{i}-\mathbf{s}|; \mathbf{i}\odot\mathbf{s}], \\
+\mathbf{r}' &= [\mathbf{i}; \mathbf{s}'; |\mathbf{i}-\mathbf{s}'|; \mathbf{i}\odot\mathbf{s}'].
+\end{align}
+These relation vectors are then passed through the same residual projection form:
+\begin{align}
+\zb &= \phi\!\left(P_r(\mathbf{r})\right), \\
+\zb' &= \phi\!\left(P_r(\mathbf{r}')\right),
+\end{align}
+where $P_r(\cdot)$ is a residual projection head with hidden width 512. Here, $\zb$ encodes the original image-text relation, while $\zb'$ encodes the fact-perturbed image-text relation under the same image. By constructing both relations in a shared embedding space, the model can directly compare how the same image aligns with two nearby but factually different narratives.
+
+\subsection{Difference Evidence and Gated Fusion}
+
+The central idea of FactDiff is that the change from $\zb$ to $\zb'$ contains useful authenticity evidence. We therefore construct an explicit evidence vector:
+\begin{align}
+\eb = \phi\!\left(
+P_e\!\left(
+\left[
+|\zb - \zb'|;\,
+\zb \odot \zb'
+\right]
+\right)\right).
+\end{align}
+The evidence branch therefore captures both relation displacement and relation interaction. Intuitively, it summarizes how strongly the multimodal relation changes once the textual facts are perturbed.
+
+FactDiff first fuses the original text feature $\tb$, the original cross-modal feature $\zb$, and the difference evidence $\eb$:
+\begin{align}
+\gb_f &= \sigma(G_f([\tb; \zb; \eb])), \\
+\mathbf{u} &= \gb_f \odot \tb + (1-\gb_f)\odot \zb.
+\end{align}
+To reduce redundant evidence passed to the classifier, the fact-perturbed relation $\zb'$ and the explicit difference evidence $\eb$ are then summarized by a second gate:
+\begin{align}
+\gb_d &= \sigma(G_d([\zb; \zb'; \eb])), \\
+\mathbf{d} &= \phi\!\left(\gb_d \odot \eb + (1-\gb_d)\odot \zb'\right), \\
+\mathbf{h} &= \text{Dropout}\!\left([\mathbf{u}; \mathbf{d}]\right).
+\end{align}
+The final classifier is a lightweight MLP:
+\begin{align}
+\hat{y} = f_{\text{cls}}(\mathbf{h}).
+\end{align}
+This two-step fusion keeps the main innovation intact while avoiding a raw concatenation of highly related perturbed-relation and evidence features. The first gate decides how much original textual evidence should override the original image-text relation, while the second gate compresses the perturbation branch and its induced difference evidence into a compact factual-shift representation.
+
+\subsection{Dual-Branch Proxy Contrastive Loss}
+
+Besides the binary classification objective, the model uses a proxy-based contrastive loss over the original and perturbed relation branches. Two learnable proxies $\mathbf{p}_0$ and $\mathbf{p}_1$ represent the fake and real anchors, respectively. Let $\text{sim}(\cdot,\cdot)$ denote cosine similarity and $\tau$ the temperature. After $L_2$ normalization of both features and proxies, the original-branch features and perturbed-branch features are concatenated along the batch dimension and assigned labels $[y;0]$, i.e., the perturbed branch is always treated as fake-aligned. Denoting the concatenated normalized features by $\mathcal{F}$ and the concatenated labels by $\mathcal{Y}$, the proxy classification term is
+\begin{align}
+\Loss_{\text{proxy}} =
+\text{CE}\!\left(
+\frac{
+\text{sim}(\mathcal{F}, [\mathbf{p}_0;\mathbf{p}_1])
+}{\tau},
+\mathcal{Y}
+\right).
+\end{align}
+
+For real samples only, the loss further penalizes cases where the original and perturbed branches remain overly similar:
+\begin{align}
+\Loss_{\text{pair}} =
+\frac{1}{|\mathcal{B}_{\text{real}}|}
+\sum_{n \in \mathcal{B}_{\text{real}}}
+\max\!\Big(
+0,\,
+\text{sim}(\zb_n,\zb'_n) -
+\min\big(\text{sim}(\zb_n,\mathbf{p}_1), \text{sim}(\zb'_n,\mathbf{p}_0)\big)
++ m
+\Big),
+\end{align}
+where $\mathcal{B}_{\text{real}}$ is the subset with label $y=1$ and the current implementation uses $m=0.15$. To keep the two proxies separated, we also use
+\begin{align}
+\Loss_{\text{sep}} = \max\!\left(0, \text{sim}(\mathbf{p}_0,\mathbf{p}_1)-\delta\right).
+\end{align}
+The current code sets $\delta=0.1$. The full proxy objective is
+\begin{align}
+\Loss_{\text{pcl}} =
+\Loss_{\text{proxy}} + \alpha \Loss_{\text{pair}} + \beta \Loss_{\text{sep}},
+\end{align}
+with $\alpha=0.5$ and $\beta=0.05$ in the current snapshot.
+
+\subsection{Training Objective}
+
+The classifier is trained with binary cross-entropy on the final logit:
+\begin{align}
+\Loss_{\text{cls}} = \text{BCEWithLogits}(\hat{y}, y).
+\end{align}
+The overall loss matches the code:
+\begin{align}
+\Loss = \Loss_{\text{cls}} + \Loss_{\text{pcl}}.
+\end{align}
+
+The overall objective therefore encourages the model to separate not only fake and real labels, but also \emph{original} and \emph{fact-perturbed} multimodal relations under shared visual evidence.

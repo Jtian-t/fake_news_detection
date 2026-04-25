@@ -1,0 +1,138 @@
+\begin{tikzpicture}[
+    font=\sffamily\small,
+    >=Latex,
+    node distance=7mm and 9mm,
+    module/.style={
+        draw=#1!78!black,
+        rounded corners=3pt,
+        very thick,
+        fill=#1!10,
+        align=center,
+        minimum height=8.5mm,
+        inner xsep=4pt,
+        inner ysep=3pt
+    },
+    input/.style={module=green, minimum width=23mm},
+    encoder/.style={module=blue, minimum width=29mm},
+    relation/.style={module=violet, minimum width=36mm},
+    evidence/.style={module=orange, minimum width=35mm},
+    fusion/.style={module=teal, minimum width=34mm},
+    output/.style={module=red, minimum width=25mm},
+    loss/.style={module=gray, fill=gray!8, minimum width=38mm},
+    group/.style={
+        draw=gray!45,
+        rounded corners=4pt,
+        dashed,
+        very thick,
+        fill=gray!3,
+        inner sep=5pt
+    },
+    arr/.style={->, line width=0.9pt, draw=black!78},
+    darr/.style={->, line width=0.85pt, draw=black!60, dashed}
+]
+
+% Inputs
+\node[input] (x) at (0, 2.15) {Original\\text $x$};
+\node[input] (xt) at (0, 0.55) {Fact-perturbed\\text $\tilde{x}$};
+\node[input] (v) at (0, -1.05) {Image\\$v$};
+
+% Text branch
+\node[encoder] (bert) at (2.7, 2.15) {RoBERTa\\text encoder};
+\node[encoder, minimum width=36mm] (cnn) at (5.8, 2.15) {Multi-kernel CNN\\$k=\{1,2,3,5,10\}$};
+\node[encoder, minimum width=25mm] (pt) at (8.75, 2.15) {Residual\\$P_t$};
+\node[module=blue, minimum width=16mm] (tfeat) at (10.8, 2.15) {$\mathbf{t}$};
+
+% CLIP branch
+\node[encoder, minimum width=35mm] (clip) at (2.7, -0.25) {Frozen Chinese CLIP\\image/text encoders};
+\node[module=blue, minimum width=16mm] (ifeat) at (5.15, -1.05) {$\mathbf{i}$};
+\node[module=blue, minimum width=16mm] (sfeat) at (5.15, 0.55) {$\mathbf{s}$};
+\node[module=blue, minimum width=16mm] (spfeat) at (5.15, -0.25) {$\mathbf{s}'$};
+
+\node[relation] (r1) at (7.85, 0.55) {Original relation\\$[\mathbf{i};\mathbf{s};|\mathbf{i}-\mathbf{s}|;\mathbf{i}\odot\mathbf{s}]$};
+\node[relation] (r2) at (7.85, -1.05) {Perturbed relation\\$[\mathbf{i};\mathbf{s}';|\mathbf{i}-\mathbf{s}'|;\mathbf{i}\odot\mathbf{s}']$};
+\node[relation, minimum width=27mm] (pr1) at (11.0, 0.55) {Shared\\$P_r$};
+\node[relation, minimum width=27mm] (pr2) at (11.0, -1.05) {Shared\\$P_r$};
+\node[module=violet, minimum width=16mm] (z) at (13.05, 0.55) {$\mathbf{z}$};
+\node[module=violet, minimum width=16mm] (zp) at (13.05, -1.05) {$\mathbf{z}'$};
+
+% Difference evidence and fusion
+\node[evidence] (ev) at (15.0, -0.25) {Difference evidence\\$P_e([|\mathbf{z}-\mathbf{z}'|;\mathbf{z}\odot\mathbf{z}'])$};
+\node[module=orange, minimum width=16mm] (efeat) at (17.3, -0.25) {$\mathbf{e}$};
+
+\node[fusion] (gf) at (14.0, 2.15) {Gate $G_f$\\$[\mathbf{t};\mathbf{z};\mathbf{e}]$};
+\node[fusion, minimum width=33mm] (u) at (16.7, 2.15) {Original support\\$\mathbf{u}=g_f\odot\mathbf{t}+(1-g_f)\odot\mathbf{z}$};
+
+\node[fusion] (gd) at (18.95, 0.75) {Gate $G_d$\\$[\mathbf{z};\mathbf{z}';\mathbf{e}]$};
+\node[fusion, minimum width=34mm] (dfeat) at (18.95, -1.05) {Factual-shift feature\\$\mathbf{d}=g_d\odot\mathbf{e}+(1-g_d)\odot\mathbf{z}'$};
+
+\node[output] (cat) at (21.75, 0.55) {Concat\\Dropout};
+\node[output] (mlp) at (24.0, 0.55) {MLP\\classifier};
+\node[output, minimum width=19mm] (yhat) at (26.0, 0.55) {Logits\\$\hat{y}$};
+
+% Loss branch
+\node[loss] (pcl) at (15.15, -2.55) {Dual-branch proxy contrastive loss\\proxies $\mathbf{p}_0,\mathbf{p}_1$; labels $[y;0]$};
+\node[loss, minimum width=32mm] (bce) at (24.0, -1.25) {BCE loss\\$\mathcal{L}_{cls}$};
+\node[loss, minimum width=32mm] (total) at (20.9, -2.55) {Training objective\\$\mathcal{L}=\mathcal{L}_{cls}+\mathcal{L}_{pcl}$};
+
+% Groups
+\begin{scope}[on background layer]
+\node[group, fit=(bert)(cnn)(pt)(tfeat), label={[font=\sffamily\footnotesize]above:Trainable lexical factual branch}] {};
+\node[group, fit=(clip)(ifeat)(sfeat)(spfeat)(r1)(r2)(pr1)(pr2)(z)(zp), label={[font=\sffamily\footnotesize]below:Two comparable image-text relation branches}] {};
+\node[group, fit=(ev)(efeat)(gf)(u)(gd)(dfeat)(cat)(mlp)(yhat), label={[font=\sffamily\footnotesize]above:Difference-aware gated decision}] {};
+\end{scope}
+
+% Arrows: inputs
+\draw[arr] (x) -- node[above, font=\scriptsize] {tokens} (bert);
+\draw[arr] (x.east) -- ++(0.55,0) |- node[pos=0.28, above, font=\scriptsize] {CLIP text} (clip.west);
+\draw[arr] (xt.east) -- ++(0.55,0) |- node[pos=0.25, above, font=\scriptsize] {CLIP text} (clip.west);
+\draw[arr] (v.east) -- node[below, font=\scriptsize] {CLIP image} (clip.west);
+
+% Text branch arrows
+\draw[arr] (bert) -- (cnn);
+\draw[arr] (cnn) -- node[above, font=\scriptsize] {320-d} (pt);
+\draw[arr] (pt) -- (tfeat);
+\draw[arr] (tfeat) -- (gf);
+
+% CLIP features
+\draw[arr] (clip) -- (sfeat);
+\draw[arr] (clip) -- (spfeat);
+\draw[arr] (clip) -- (ifeat);
+\draw[arr] (sfeat) -- (r1);
+\draw[arr] (spfeat) -- (r2);
+\draw[arr] (ifeat.east) -- ++(0.45,0) |- (r1.west);
+\draw[arr] (ifeat.east) -- ++(0.45,0) |- (r2.west);
+\draw[arr] (r1) -- (pr1);
+\draw[arr] (r2) -- (pr2);
+\draw[arr] (pr1) -- (z);
+\draw[arr] (pr2) -- (zp);
+
+% Evidence
+\draw[arr] (z) -- (ev);
+\draw[arr] (zp) -- (ev);
+\draw[arr] (ev) -- (efeat);
+\draw[arr] (z.north) |- (gf.south);
+\draw[arr] (efeat.north) |- (gf.south);
+\draw[arr] (gf) -- (u);
+
+\draw[arr] (z.east) -- ++(0.35,0) |- (gd.west);
+\draw[arr] (zp.east) -- ++(0.35,0) |- (gd.west);
+\draw[arr] (efeat.east) -- ++(0.35,0) |- (gd.west);
+\draw[arr] (gd) -- (dfeat);
+\draw[arr] (efeat.east) -- ++(0.65,0) |- (dfeat.west);
+\draw[arr] (zp.east) -- ++(0.65,0) |- (dfeat.west);
+
+% Classifier
+\draw[arr] (u.east) -- ++(0.55,0) |- (cat.west);
+\draw[arr] (dfeat.east) -- ++(0.55,0) |- (cat.west);
+\draw[arr] (cat) -- (mlp);
+\draw[arr] (mlp) -- (yhat);
+\draw[darr] (yhat) |- (bce);
+
+% Losses
+\draw[darr] (z.south) |- (pcl.west);
+\draw[darr] (zp.south) |- (pcl.west);
+\draw[darr] (pcl) -- node[above, font=\scriptsize] {$\mathcal{L}_{pcl}$} (total);
+\draw[darr] (bce) |- node[pos=0.35, right, font=\scriptsize] {$\mathcal{L}_{cls}$} (total);
+\draw[darr] (x.south) -- ++(0,-1.8) -| node[pos=0.35, below, font=\scriptsize] {label $y$} (bce.south);
+
+\end{tikzpicture}

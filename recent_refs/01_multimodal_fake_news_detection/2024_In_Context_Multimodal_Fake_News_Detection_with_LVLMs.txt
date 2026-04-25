@@ -1,0 +1,11 @@
+Title: Large Visual-Language Models Are Also Good Classifiers: A Study of In-Context Multimodal Fake News Detection
+Year: 2024
+Authors: Ye Jiang, Yimin Wang
+Source: https://arxiv.org/abs/2407.12879
+Status: PDF download failed in this session, so this note records the paper.
+
+Method summary:
+This paper studies whether large vision-language models can serve as multimodal fake news detectors without full fine-tuning. It compares LVLMs against smaller CLIP-based systems in zero-shot and in-context settings, then proposes the IMFND framework, which enriches in-context examples with predictions and confidence scores from a stronger small model to guide LVLM reasoning.
+
+Why it matters here:
+It is a recent and directly relevant reference for multimodal fake news detection with large multimodal models, especially when positioning our method against LVLM-based approaches.

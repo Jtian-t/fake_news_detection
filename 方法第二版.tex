@@ -1,0 +1,196 @@
+\section{方法}
+
+本节介绍本文提出的 \textbf{FactDiff}。该方法的核心思想是：多模态新闻真实性不应只由原始图文对 \((x,v)\) 的表面匹配程度决定，而应进一步考察当文本中的关键事实被有约束地扰动后，同一图像对新叙事的支持关系是否发生可辨别变化。为此，FactDiff 同时建模原始图文关系与事实扰动图文关系，并将二者之间的差异作为显式判别证据。
+
+\subsection{任务定义}
+
+给定一个多模态新闻样本 \((x,v,y)\)，其中 \(x\) 表示原始新闻文本，\(v\) 表示配图，\(y\in\{0,1\}\) 表示真实性标签。本文约定 \(y=1\) 表示真实新闻，\(y=0\) 表示虚假新闻。除原始文本外，我们为每条新闻离线构造一个事实扰动文本 \(\tilde{x}\)。该文本保持原文的主题、语体和叙述风格，但在实体、时间、地点、数量或因果关系等关键事实上进行有约束改写。
+
+传统多模态检测方法通常直接学习原始图文对 \((x,v)\) 的联合表示，容易将图文相关性误当作真实性证据。然而，虚假新闻常常保留相似主题和视觉语境，只在局部事实上进行篡改。因此，本文关注一种相对支持关系：若图像确实支持原始文本中的关键事实，那么当这些事实被扰动后，图文关系应出现可观测变化；反之，若原始图文关系本身较弱或具有偶然性，则这种变化可能不稳定。FactDiff 正是通过比较 \((x,v)\) 与 \((\tilde{x},v)\) 两种关系来捕获事实层面的偏移信号。
+
+\subsection{离线事实扰动构造}
+
+事实扰动文本 \(\tilde{x}\) 在训练前离线生成，并作为数据集中的固定辅助字段使用。生成过程只改写文本，不修改图像，也不使用真实性标签或测试集标注信息。这样可以避免在线生成带来的计算开销和随机性，同时保证训练、验证和测试阶段使用一致的扰动协议。
+
+与同义改写或普通数据增强不同，事实扰动的目的不是增加表面表达多样性，而是构造一个语义相近但事实错误的对照文本。该对照文本模拟了虚假新闻中常见的“保留主题、篡改事实”的伪装方式，为后续的图文关系差异建模提供基础。
+
+\subsection{文本事实分支}
+
+FactDiff 首先使用中文预训练文本编码器对原始文本 \(x\) 进行编码。在当前实现中，该模块由 \texttt{BertModel.from\_pretrained} 加载，实验配置中对应中文 RoBERTa 类模型。设最后一层隐状态为
+\[
+H \in \mathbb{R}^{L\times d_t},
+\]
+其中 \(L\) 为文本长度，\(d_t=768\) 为隐藏维度。
+
+为了增强模型对局部事实线索的感知能力，我们在 \(H\) 上使用多尺度一维卷积。卷积核大小设置为 \(k\in\{1,2,3,5,10\}\)，每个尺度输出 64 个通道，并经过最大池化后拼接：
+\[
+\mathbf{h}_{\mathrm{cnn}}=
+\operatorname{Concat}_{k\in\{1,2,3,5,10\}}
+\left(
+\operatorname{MaxPool}(\operatorname{Conv}_{k}(H))
+\right).
+\]
+因此，拼接后的文本特征维度为 \(5\times64=320\)。随后通过残差投影头 \(P_t\) 映射到统一嵌入空间，并使用层归一化和 GELU 细化：
+\[
+\mathbf{t}=\phi\!\left(P_t(\mathbf{h}_{\mathrm{cnn}})\right),
+\]
+其中 \(\phi(\cdot)\) 表示 LayerNorm 后接 GELU。该分支提供独立于图像匹配的文本事实证据，尤其用于捕获数字、实体、否定词和局部短语等细粒度线索。
+
+\subsection{原始与扰动图文关系分支}
+
+为了获得可比较的跨模态关系表示，FactDiff 使用冻结的中文 CLIP 编码图像、原始文本和扰动文本。当前代码中 CLIP 主干参数被冻结，仅训练后续投影与分类模块。设 \(\mathcal{N}(\cdot)\) 表示 \(\ell_2\) 归一化，则三类 CLIP 特征经过可学习投影后得到：
+\[
+\mathbf{i}=\phi\!\left(P_i(\mathcal{N}(\operatorname{CLIP}_{\mathrm{img}}(v)))\right),
+\]
+\[
+\mathbf{s}=\phi\!\left(P_s(\mathcal{N}(\operatorname{CLIP}_{\mathrm{text}}(x)))\right),
+\quad
+\mathbf{s}'=\phi\!\left(P_s(\mathcal{N}(\operatorname{CLIP}_{\mathrm{text}}(\tilde{x})))\right).
+\]
+其中 \(\mathbf{i}\) 为图像特征，\(\mathbf{s}\) 为原始文本的 CLIP 文本特征，\(\mathbf{s}'\) 为扰动文本的 CLIP 文本特征。原始文本和扰动文本共享同一个文本投影头 \(P_s\)，以保证二者位于同一表示空间。
+
+对于每一个图文对，我们不仅拼接图像和文本特征，还显式加入绝对差异项和逐元素乘积项：
+\[
+\mathbf{r}
+=
+[\mathbf{i};\mathbf{s};|\mathbf{i}-\mathbf{s}|;\mathbf{i}\odot\mathbf{s}],
+\]
+\[
+\mathbf{r}'
+=
+[\mathbf{i};\mathbf{s}';|\mathbf{i}-\mathbf{s}'|;\mathbf{i}\odot\mathbf{s}'].
+\]
+其中，绝对差异项刻画图像与文本在各维度上的偏移，逐元素乘积项刻画高阶交互和协同激活。随后，两个关系向量通过共享的关系编码器 \(P_r\) 得到：
+\[
+\mathbf{z}=\phi(P_r(\mathbf{r})),
+\quad
+\mathbf{z}'=\phi(P_r(\mathbf{r}')).
+\]
+\(\mathbf{z}\) 表示原始图文关系，\(\mathbf{z}'\) 表示同一图像与事实扰动文本之间的关系。共享 \(P_r\) 的设计保证了两条关系分支在同一语义空间内可直接比较。
+
+\subsection{差异证据建模与门控融合}
+
+FactDiff 的关键在于显式建模原始关系 \(\mathbf{z}\) 与扰动关系 \(\mathbf{z}'\) 之间的变化。我们构造差异证据向量：
+\[
+\mathbf{e}
+=
+\phi\!\left(
+P_e\left(
+[|\mathbf{z}-\mathbf{z}'|;\mathbf{z}\odot\mathbf{z}']
+\right)
+\right).
+\]
+其中，\(|\mathbf{z}-\mathbf{z}'|\) 表示扰动前后关系表示的位移幅度，\(\mathbf{z}\odot\mathbf{z}'\) 保留二者之间的交互模式。二者结合后，\(\mathbf{e}\) 不仅描述“变化有多大”，也描述“变化发生在何种关系模式上”。
+
+仅依赖跨模态关系可能受到图像噪声、示意图或弱相关配图影响；仅依赖文本又会忽略视觉证据。因此，FactDiff 使用差异感知门控机制融合文本事实特征和原始图文关系特征：
+\[
+\mathbf{g}_f
+=
+\sigma\!\left(G_f([\mathbf{t};\mathbf{z};\mathbf{e}])\right),
+\]
+\[
+\mathbf{u}
+=
+\mathbf{g}_f\odot\mathbf{t}
++
+(1-\mathbf{g}_f)\odot\mathbf{z}.
+\]
+门控向量 \(\mathbf{g}_f\) 根据文本特征、原始图文关系和差异证据自适应分配信息来源。当图像对原始文本具有可靠支持且扰动引起明显关系变化时，模型可以更多利用跨模态关系；当图像证据较弱或图文匹配不稳定时，模型可以更多依赖文本事实分支。
+
+\subsection{互补证据聚合与分类}
+
+在当前模型实现中，最终分类表示由三类互补证据拼接得到：
+\[
+\mathbf{h}
+=
+\operatorname{Dropout}
+\left(
+[\mathbf{u};\mathbf{z}';\mathbf{e}]
+\right),
+\quad
+\hat{y}=f_{\mathrm{cls}}(\mathbf{h}).
+\]
+这里的拼接并不是简单堆叠特征，而是保留了三个语义不同但互补的判别来源。
+
+首先，\(\mathbf{u}\) 是门控后的原始新闻支持特征，融合了原始文本事实线索和原始图文关系，表示模型对当前新闻本身的主要判别依据。其次，\(\mathbf{z}'\) 是扰动文本对应的反事实参照关系，描述同一图像在事实被改写后的对齐状态。最后，\(\mathbf{e}\) 是从 \(\mathbf{z}\) 与 \(\mathbf{z}'\) 中显式抽取的差异证据，表示扰动前后关系发生了怎样的变化。
+
+保留 \(\mathbf{z}'\) 是必要的，因为差异向量 \(\mathbf{e}\) 只总结关系变化，而不完整保留扰动分支所处的语义位置。换言之，\(\mathbf{e}\) 告诉分类器“变化模式是什么”，\(\mathbf{z}'\) 则提供“变化后的参照关系在哪里”。二者与 \(\mathbf{u}\) 共同构成完整的原始支持、反事实参照和相对差异三元证据。最终，MLP 分类器基于 \(\mathbf{h}\) 输出真实性预测 \(\hat{y}\)。
+
+\subsection{双分支代理对比损失}
+
+除分类损失外，FactDiff 在训练阶段对原始关系分支和扰动关系分支施加双分支代理对比约束。设 \(\mathbf{p}_0\) 和 \(\mathbf{p}_1\) 分别表示虚假新闻代理和真实新闻代理，\(\tau\) 为温度系数，\(\operatorname{sim}(\cdot,\cdot)\) 为余弦相似度。训练时，将 batch 内原始关系特征与扰动关系特征拼接，并赋予标签 \([y;0]\)，即扰动关系统一被视为事实错误或虚假对齐模式：
+\[
+\mathcal{F}=[\mathbf{z};\mathbf{z}'],
+\quad
+\mathcal{Y}=[y;0].
+\]
+代理分类项为
+\[
+\mathcal{L}_{\mathrm{proxy}}
+=
+\operatorname{CE}
+\left(
+\frac{
+\operatorname{sim}(\mathcal{F},[\mathbf{p}_0;\mathbf{p}_1])
+}{\tau},
+\mathcal{Y}
+\right).
+\]
+该损失推动原始关系根据真实性标签靠近相应代理，同时推动扰动关系整体靠近虚假代理，从而强化原始分支和扰动分支的结构区分。
+
+对于真实新闻样本，我们进一步约束原始关系和扰动关系不能过于相似：
+\[
+\mathcal{L}_{\mathrm{pair}}
+=
+\frac{1}{|\mathcal{B}_{\mathrm{real}}|}
+\sum_{n\in\mathcal{B}_{\mathrm{real}}}
+\max
+\left(
+0,\,
+\operatorname{sim}(\mathbf{z}_n,\mathbf{z}'_n)
+-
+\min
+\left(
+\operatorname{sim}(\mathbf{z}_n,\mathbf{p}_1),
+\operatorname{sim}(\mathbf{z}'_n,\mathbf{p}_0)
+\right)
++m
+\right).
+\]
+该约束体现了本文的核心直觉：对于真实新闻，原始图文关系应更接近真实代理，而事实扰动关系应更接近虚假代理，二者之间应保持足够间隔。为避免两个代理坍缩到相同方向，引入代理分离项：
+\[
+\mathcal{L}_{\mathrm{sep}}
+=
+\max
+\left(
+0,\,
+\operatorname{sim}(\mathbf{p}_0,\mathbf{p}_1)-\delta
+\right).
+\]
+最终代理对比损失为
+\[
+\mathcal{L}_{\mathrm{pcl}}
+=
+\mathcal{L}_{\mathrm{proxy}}
++\alpha\mathcal{L}_{\mathrm{pair}}
++\beta\mathcal{L}_{\mathrm{sep}}.
+\]
+当前实现中，间隔 \(m=0.15\)，代理分离阈值 \(\delta=0.1\)，权重设置为 \(\alpha=0.5\)、\(\beta=0.05\)。
+
+\subsection{总体训练目标}
+
+分类器使用二元交叉熵损失：
+\[
+\mathcal{L}_{\mathrm{cls}}
+=
+\operatorname{BCEWithLogits}(\hat{y},y).
+\]
+总训练目标为
+\[
+\mathcal{L}
+=
+\mathcal{L}_{\mathrm{cls}}
++
+\mathcal{L}_{\mathrm{pcl}}.
+\]
+通过该目标，模型一方面学习预测新闻真实性，另一方面显式拉开原始图文关系和事实扰动图文关系的表示结构，使差异证据 \(\mathbf{e}\) 能够成为稳定的判别信号。

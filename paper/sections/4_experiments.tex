@@ -1,0 +1,119 @@
+\section{Experiments}
+
+\subsection{Experimental Protocol}
+
+This draft follows the current implementation and therefore reports only settings that can be traced to the codebase. In the visible workspace, the executable training pipeline is directly grounded in \textbf{Weibo21}, while \textbf{Weibo} is reserved as a planned second benchmark in the paper structure. The cleaned training script computes AUC from sigmoid probabilities, selects checkpoints by validation F1, and uses the test set only for final evaluation after a parameter setting has been chosen. Because the available workspace has not yet been rerun under this cleaned protocol, all numerical entries are intentionally left as planned-evaluation placeholders rather than reported results.
+
+\subsection{Datasets}
+
+The visible code directly loads Weibo21 splits, while the draft reserves the same evaluation structure for Weibo as a planned extension. Each sample contains a news text, an associated image, a binary fake/real label, and a pre-generated fact-perturbed text used during both training and inference. In the current loader, the fact-perturbed field is stored under the historical column name \texttt{humiliation}; in the released data description this field should be documented as \texttt{fact\_perturbation}. Because the current workspace does not yet contain the finalized released statistics tables, Table~\ref{tab:dataset_stats} is left as a structured placeholder.
+
+\begin{table}[t]
+    \centering
+    \small
+    \begin{tabular}{lccc}
+        \toprule
+        Dataset & Train & Val & Test \\
+        \midrule
+        Weibo21 & TBD & TBD & TBD \\
+        Weibo & TBD & TBD & TBD \\
+        \bottomrule
+    \end{tabular}
+    \caption{Dataset statistics placeholder for Weibo21 and a planned Weibo extension. Exact counts should be filled from the finalized splits used in the reruns.}
+    \label{tab:dataset_stats}
+\end{table}
+
+\subsection{Baselines}
+
+We organize baselines into four groups.
+\begin{itemize}
+    \item \textbf{Text-only and unimodal baselines:} BERT-based fake news detectors and CLIP-only relation classifiers.
+    \item \textbf{Classical multimodal detectors:} EANN~\citep{wang2018eann}, SAFE~\citep{zhou2020safe}, and CAFE~\citep{chen2022cafe}.
+    \item \textbf{Recent multimodal and LVLM detectors:} M-DRUM~\citep{jin2024mdrum}, FKA-Owl~\citep{liu2024fkaowl}, IMFND~\citep{jiang2024imfnd}, and MMIDR~\citep{wang2024mmidr}.
+    \item \textbf{LLM-era fake news systems:} approaches centered on LLM adaptation or retrieval-augmented judgment~\citep{su2024adapting, li2024researchtruth, wang2024competingwisdom, xu2025triplefact}.
+\end{itemize}
+
+The final experimental version should retain only methods that are actually rerun or reproduced under the same split protocol. The table below therefore serves as a scaffold for the final comparison rather than a completed leaderboard.
+
+\subsection{Implementation Details}
+
+The implementation uses a Chinese BERT/RoBERTa-style backbone~\citep{devlin2019bert} for the text branch and Chinese CLIP ViT-B/16~\citep{radford2021clip, yang2022chineseclip} as the frozen image-text encoder. In the current \texttt{model\_4\_15\_Codex.py} snapshot, the text encoder is trainable by default, while Chinese CLIP is fully frozen. The active training code uses a maximum token length of 197, batch size 64, embedding dimension 320, and a one-layer MLP head with hidden width 512. Optimization uses Adam for 20 epochs. The active grid search covers learning rate $\{6\times10^{-5}\}$, weight decay $\{10^{-4}, 2\times10^{-4}\}$, and proxy-loss temperature $\{0.2, 0.45, 0.6\}$. Model selection is validation-based in the cleaned script; final test metrics should be reported only after the selected checkpoint is fixed. If wider sweeps are later executed, they should be reported as an extension beyond the snapshot used here.
+
+\subsection{Main Results}
+
+\begin{table*}[t]
+    \centering
+    \small
+    \begin{tabular}{llccccc}
+        \toprule
+        Dataset & Method & ACC & Prec. & Rec. & F1 & AUC \\
+        \midrule
+        \multirow{8}{*}{Weibo21}
+        & BERT-only & TBD & TBD & TBD & TBD & TBD \\
+        & CLIP relation only & TBD & TBD & TBD & TBD & TBD \\
+        & EANN~\citep{wang2018eann} & TBD & TBD & TBD & TBD & TBD \\
+        & SAFE~\citep{zhou2020safe} & TBD & TBD & TBD & TBD & TBD \\
+        & CAFE~\citep{chen2022cafe} & TBD & TBD & TBD & TBD & TBD \\
+        & FKA-Owl~\citep{liu2024fkaowl} & TBD & TBD & TBD & TBD & TBD \\
+        & MMIDR~\citep{wang2024mmidr} & TBD & TBD & TBD & TBD & TBD \\
+        & FactDiff & TBD & TBD & TBD & TBD & TBD \\
+        \midrule
+        \multirow{8}{*}{Weibo}
+        & BERT-only & TBD & TBD & TBD & TBD & TBD \\
+        & CLIP relation only & TBD & TBD & TBD & TBD & TBD \\
+        & EANN~\citep{wang2018eann} & TBD & TBD & TBD & TBD & TBD \\
+        & SAFE~\citep{zhou2020safe} & TBD & TBD & TBD & TBD & TBD \\
+        & CAFE~\citep{chen2022cafe} & TBD & TBD & TBD & TBD & TBD \\
+        & FKA-Owl~\citep{liu2024fkaowl} & TBD & TBD & TBD & TBD & TBD \\
+        & MMIDR~\citep{wang2024mmidr} & TBD & TBD & TBD & TBD & TBD \\
+        & FactDiff & TBD & TBD & TBD & TBD & TBD \\
+        \bottomrule
+    \end{tabular}
+    \caption{Planned main-result table. This table should be filled only with rerun numbers measured under the cleaned final protocol.}
+    \label{tab:main_results}
+\end{table*}
+
+Although the final numerical values are pending, the hypotheses behind Table~\ref{tab:main_results} are clear. First, if fact perturbation truly provides harder supervision than ordinary semantic matching, FactDiff should improve most on examples where the image remains broadly relevant but the text has been factually shifted. Second, the gain should be more visible relative to CLIP-only or shallow fusion baselines than relative to stronger recent multimodal systems. Third, under probability-based AUC and validation-based model selection, the method should ideally improve the ranking between fact-consistent and fact-shifted samples as well.
+
+\subsection{Ablation Study}
+
+\begin{table}[t]
+    \centering
+    \small
+    \begin{tabular}{lcc}
+        \toprule
+        Variant & Weibo21 F1 & Weibo F1 \\
+        \midrule
+        FactDiff & TBD & TBD \\
+        w/o fact-perturbed branch & TBD & TBD \\
+        w/o proxy contrastive loss & TBD & TBD \\
+        w/o difference evidence & TBD & TBD \\
+        w/o fusion gate & TBD & TBD \\
+        Text-only branch & TBD & TBD \\
+        Original CLIP branch only & TBD & TBD \\
+        \bottomrule
+    \end{tabular}
+    \caption{Planned ablation table. Each row removes a component that is explicitly present in the code.}
+    \label{tab:ablation}
+\end{table}
+
+The ablations are designed to answer four questions. Does the fact-perturbed branch contribute beyond the original image-text pair? Does the proxy contrastive loss improve separation between original and perturbed relations? Does the explicit evidence vector matter beyond naive fusion? And does adaptive gating improve over direct concatenation? Because each row corresponds directly to a component in the implemented architecture, the ablation table can be completed without redefining the model family.
+
+\subsection{Qualitative Analysis}
+
+\begin{figure}[t]
+    \centering
+    \placeholderfigure{
+        Figure placeholder for a qualitative case study.\\[2mm]
+        Example structure: original post, fact-perturbed post, shared image,\\
+        model prediction, and a short explanation of how the evidence feature reacts.
+    }{1.55in}
+    \caption{Case-study placeholder. A recommended example is an image that remains semantically relevant while the perturbed text changes a date, actor, or numerical quantity.}
+    \label{fig:case}
+\end{figure}
+
+The qualitative study in Figure~\ref{fig:case} should focus on cases that are difficult for pure semantic matching. A representative example is a reposted image from a real event whose caption changes the time, the person involved, or the scale of the event. In such cases, the original text-image pair may still look globally aligned, but the relation branch for the fact-perturbed text should shift in a different direction, causing the evidence vector to carry a stronger contradiction signal. This is the behavior that FactDiff is explicitly designed to learn.
+
+\subsection{Current Draft Status and Limitations}
+
+This section intentionally separates \emph{paper structure} from \emph{final numerical evidence}. All tables are fully specified, but the numerical cells remain placeholders because the current workspace has not yet been rerun with finalized logs, reproduced baselines, perturbation-quality metadata, and dataset statistics. The draft therefore avoids any unsupported claim of state-of-the-art performance. Before submission, the placeholders in Tables~\ref{tab:dataset_stats}, \ref{tab:main_results}, and \ref{tab:ablation} must be replaced with results from validation-selected reruns.

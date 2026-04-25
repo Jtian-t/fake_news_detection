@@ -1,0 +1,13 @@
+Title: No Place to Hide: Dual Deep Interaction Channel Network for Fake News Detection With Data Augmentation
+Year: 2025
+Authors: Biwei Cao, Jiuxin Cao, Lulu Hua, Xin Guan, Bo Liu, Chenglong He, Jie Gui, James Tin Yau Kwok
+Venue: IEEE Transactions on Computational Social Systems
+DOI: 10.1109/TCSS.2025.3571024
+Source: https://researchportal.hkust.edu.hk/en/publications/no-place-to-hide-dual-deep-interaction-channel-network-for-fake-n/
+Status: Recorded as text because the official page exposed metadata but not a directly downloaded PDF in this session.
+
+Method summary:
+This work combines semantic signals, emotion evolution patterns, and data enhancement for fake news detection. Its dual deep interaction channel network models semantic and emotional information jointly, while an LLM-based augmentation module expands high-confidence labeled data to improve robustness and performance.
+
+Why it matters here:
+It is a recent example of using augmentation, including LLM-assisted augmentation, to strengthen fake news detection models.
